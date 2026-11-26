@@ -487,7 +487,7 @@ function mapCustomEventData(eventName, allEventData, data){
       }
       // Assuming a quantity of 1, as no quantity given 
       else if (allEventData.items[0].price){
-        customEventData.value = allEventData.items[0].value;
+        customEventData.value = allEventData.items[0].price;
       }          
     }
   }
@@ -598,6 +598,7 @@ const trackingData = {
   bg_kw:        adParams.bg_kw || '',
   bg_campaign:  adParams.bg_campaign || '',
   bg_aid_k:     adParams.bg_aid_k || '',
+  bg_aid_v:     adParams.bg_aid_v || '',
   
   // Geo
   cn_override:  geo.country,    // Country (abbreviated, e.g. NL)
@@ -1002,7 +1003,7 @@ scenarios:
 - name: utms_test
   code: |+
     // Make sure to set utms on the location so that they are parsed
-    mockPageviewData.page_location = "https://www.billygrace.com?utm_source=google&bg_source_id=123&gtm_debug=1717425224929";
+    mockPageviewData.page_location = "https://www.billygrace.com?utm_source=google&bg_source_id=123&bg_aid_k=test_k&bg_aid_v=test_v&gtm_debug=1717425224929";
 
     // Purchase data with items and value
     mock('getAllEventData', mockPageviewData);
@@ -1014,6 +1015,50 @@ scenarios:
     // Make sure utms are passed on
     assertThat(trackingData.utm_source).isEqualTo('google');
     assertThat(trackingData.bg_source_id).isEqualTo('123');
+    assertThat(trackingData.bg_aid_k).isEqualTo('test_k');
+    assertThat(trackingData.bg_aid_v).isEqualTo('test_v');
+
+- name: single_item_price_no_quantity_test
+  code: |+
+    // One item with a price but no quantity, and no event level value or transaction_id
+    mockPageviewData.event_name = "add_to_cart";
+    mockPageviewData.currency = "EUR";
+    mockPageviewData.items = [{
+      "item_id": "P12345",
+      "item_name": "Product Name",
+      "price": 12.5
+    }];
+
+    mock('getAllEventData', mockPageviewData);
+
+    // Call runCode to run the template's code.
+    const output = runCode(mockInputData);
+    const ed = JSON.parse(output.trackingData.ed);
+
+    // Quantity of 1 is assumed, so the value should equal the item price
+    assertThat(ed.value).isEqualTo(12.5);
+    assertThat(ed.content_type).isEqualTo('product');
+
+- name: single_item_price_with_quantity_test
+  code: |+
+    // One item with price and quantity, and no event level value or transaction_id
+    mockPageviewData.event_name = "add_to_cart";
+    mockPageviewData.items = [{
+      "item_id": "P12345",
+      "item_name": "Product Name",
+      "price": 12.5,
+      "quantity": 2
+    }];
+
+    mock('getAllEventData', mockPageviewData);
+
+    // Call runCode to run the template's code.
+    const output = runCode(mockInputData);
+    const ed = JSON.parse(output.trackingData.ed);
+
+    // The value should be price times quantity
+    assertThat(ed.value).isEqualTo(25);
+    assertThat(ed.quantity).isEqualTo(2);
 
 - name: gtm-msr_appspot_fake_url
   code: "// When the location is set to the test url, then it needs to exit fast\n\

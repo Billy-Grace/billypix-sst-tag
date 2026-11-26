@@ -245,7 +245,7 @@ function mapCustomEventData(eventName, allEventData, data){
       }
       // Assuming a quantity of 1, as no quantity given 
       else if (allEventData.items[0].price){
-        customEventData.value = allEventData.items[0].value;
+        customEventData.value = allEventData.items[0].price;
       }          
     }
   }
@@ -356,6 +356,7 @@ const trackingData = {
   bg_kw:        adParams.bg_kw || '',
   bg_campaign:  adParams.bg_campaign || '',
   bg_aid_k:     adParams.bg_aid_k || '',
+  bg_aid_v:     adParams.bg_aid_v || '',
   
   // Geo
   cn_override:  geo.country,    // Country (abbreviated, e.g. NL)
