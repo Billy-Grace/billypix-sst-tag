@@ -16,6 +16,7 @@ const Object = require('Object');
 const createRegex = require('createRegex');
 const parseUrl = require('parseUrl');
 const getContainerVersion = require('getContainerVersion');
+const testRegex = require('testRegex');
 
 
 // Mapping of GA4 events to names billy uses
@@ -44,16 +45,6 @@ function getSameSiteAttribute() {
   return "None";
 }
 
-// Options to always use for cookiets
-const cookieOptions = {
-  domain: 'auto',                   // Grabs the TLD from this request
-  path: '/',                        // For all paths on this domain
-  samesite: getSameSiteAttribute(), // 'none' is third party, this is still first
-  secure: true,                     // Only https
-  'max-age': 3600 * 24 * 365 * 2,   // 2 years
-  HttpOnly: !!data.cookieHttpOnly   // Double negation because the true value not string 'true'
-};
-
 // Other constants needed
 const USER_ID_COOKIE = '__cookie_uid';
 const GTMS_ID_COOKIE = '__bg_utm';
@@ -69,11 +60,63 @@ const isGtmDebugSession = cv.debugMode && cv.previewMode;
 // Grab all the data being passed from the sst client
 const allEvents = getAllEventData();
 
+// Returns true when text ends with the given ending
+function endsWith(text, ending) {
+  return text.length >= ending.length && text.slice(text.length - ending.length) === ending;
+}
+
+// Picks the domain to set our cookies on.
+// By default 'auto', which lets GTM work it out from the request the server received.
+// That can be wrong, for example when the server sits behind a proxy or CDN.
+// So a custom cookie domain can be set, which is used when it matches the website the visitor is on.
+function getCookieDomain() {
+  if (!data.useCustomCookieDomain || !data.customCookieDomain) {
+    return 'auto';
+  }
+
+  // Clean up the domain (can also come from a GTM variable): no spaces, lowercase, no leading dot
+  let domain = makeString(data.customCookieDomain).replace(createRegex('\\s', 'g'), '').toLowerCase();
+  if (domain.indexOf('.') === 0) {
+    domain = domain.slice(1);
+  }
+
+  // Only a plain domain is allowed, like example.com (no https://, no paths)
+  const domainRegex = createRegex('^([a-z0-9]([a-z0-9-]*[a-z0-9])?\\.)+[a-z]{2,}$');
+  if (!testRegex(domainRegex, domain)) {
+    log('Invalid cookie domain provided: "' + data.customCookieDomain + '". Expected a valid domain like "example.com". ');
+    return 'auto';
+  }
+
+  // The website the visitor is on
+  const websiteUrl = allEvents.page_location || getRequestHeader('referer') || getRequestHeader('origin') || '';
+  const parsedUrl = websiteUrl ? parseUrl(websiteUrl) : undefined;
+  const websiteHost = (parsedUrl && parsedUrl.hostname) ? parsedUrl.hostname.toLowerCase() : '';
+
+  // Exact match or a subdomain of it: www.example.nl matches example.nl, notexample.nl does not
+  if (websiteHost && (websiteHost === domain || endsWith(websiteHost, '.' + domain))) {
+    return domain;
+  }
+
+  log('Invalid cookie domain provided: the custom cookie domain "' + domain + '" does not match the website "' + websiteHost + '". Expected a valid domain like "example.com". ');
+  return 'auto';
+}
+
+// Options to always use for cookies
+const cookieOptions = {
+  domain: getCookieDomain(),        // 'auto' (GTM works it out) or the custom cookie domain
+  path: '/',                        // For all paths on this domain
+  samesite: getSameSiteAttribute(), // 'none' is third party, this is still first
+  secure: true,                     // Only https
+  'max-age': 3600 * 24 * 365 * 2,   // 2 years
+  HttpOnly: !!data.cookieHttpOnly   // Double negation because the true value not string 'true'
+};
+
 // Debugging
 if (data.isDebug){
   log('Tag Configuration: ', data);
   log('incomingevents: ', getAllEventData());
   log('getCookieValues: ', getCookieValues(USER_ID_COOKIE));
+  log('cookie domain: ', cookieOptions.domain);
 }
 
 // gtm-msr.appspot.com url events should not be tracked, as these are not real events
@@ -245,7 +288,7 @@ function mapCustomEventData(eventName, allEventData, data){
       }
       // Assuming a quantity of 1, as no quantity given 
       else if (allEventData.items[0].price){
-        customEventData.value = allEventData.items[0].value;
+        customEventData.value = allEventData.items[0].price;
       }          
     }
   }
@@ -356,6 +399,7 @@ const trackingData = {
   bg_kw:        adParams.bg_kw || '',
   bg_campaign:  adParams.bg_campaign || '',
   bg_aid_k:     adParams.bg_aid_k || '',
+  bg_aid_v:     adParams.bg_aid_v || '',
   
   // Geo
   cn_override:  geo.country,    // Country (abbreviated, e.g. NL)
@@ -410,6 +454,7 @@ if (data.isUnitTest){
     "trackingData": trackingData,
     "paramString": paramString,
     "backendGetUrl": backendGetUrl,
+    "cookieDomain": cookieOptions.domain,
   };
 }
 
