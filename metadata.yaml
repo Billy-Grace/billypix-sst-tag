@@ -1,6 +1,11 @@
 homepage: "https://www.billygrace.com"
 documentation: "https://help.billygrace.com/en/"
 versions:
+  - sha: 532d43f68cf57d0e9c390db39f38d471754defb6
+    changeNotes: |2
+      * Send bg_aid_v to the backend
+      * Use item price as value when an item has no quantity
+      * Added option to set a custom cookie domain
   - sha: 87470d68617eb10eacc2adfdeea42182825cf0aa
     changeNotes: |2
       * Added support for geo overrides
